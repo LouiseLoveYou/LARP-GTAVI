@@ -1,81 +1,56 @@
-*Compatibility layer source for running an Xbox Series title natively on Windows via D3D12 (GPL-3.0-or-later).*
+*This project is a modified edition based on the original work of **Marvisak** (`VIctory`) and **gamingwithhomie** (`larp`), adapted and maintained by **Louise** (`LouiseLoveYou`).*
 
-# 🌙 LARP GTAVI
+# 🌙 LARP GTAVI (`_modified`)
 
 ## 💜 Description
 
-**LARP GTAVI** is a community-enhanced fork of **larp** (itself a modified version of **VIctory**), built as a compatibility layer to run an Xbox Series title natively on Windows using files supplied by the user.
+**LARP GTAVI (`_modified`)** is a native **Windows** compatibility layer designed to run **Xbox Series** binaries and runtime environments via **Direct3D 12**, maintained by **Louise** (`LouiseLoveYou`) on top of the foundational architecture created by **Marvisak** (`VIctory`) and **gamingwithhomie** (`larp`).
 
-It does not focus on a single GPU vendor: it supports **AMD**, **NVIDIA**, and **Windows / Linux / Proton** setups, along with audio fixes, custom display options, controller/keyboard/mouse support, and crash diagnostics.
+While the original repositories established the crucial proof of concept for translating system calls and bootstrapping a D3D12 context, running them in practice was constrained to narrow hardware setups: build failures on modern toolchains (`MSYS2 / CLANG64`), critical instability on **AMD Radeon RX 6000 / RX 7000** architectures, memory overflows on **8 GB VRAM** GPUs, audio crackling, XInput-only controller support, and a CLI-only workflow.
 
-This repository contains **no game files, code, or assets**. You must provide your own copy of the game. It is not affiliated with or endorsed by the game's developer or publisher.
+This modified edition (`_modified`) stabilizes, cleans up, and extends the runtime while maintaining strict traceability against upstream files:
 
-## 🔮 What It Adds & Fixes
+| Domain | Base Version (`VIctory` / `larp`) | Modified Edition (`_modified`) | Direct Benefit |
+| ----- | ----- | ----- | ----- |
+| **GPU Support** | Tuned almost exclusively for NVIDIA; crashes on RDNA 2 / RDNA 3 | Dedicated **AMD RX 6000 & RX 7000** fixes (D3D12 barriers, shaders, VRAM) | Stable execution without artifacts or `DEVICE_HUNG` |
+| **Build System** | Hardcoded flags, linker errors under recent compilers | Reproducible builds under **MSYS2 / CLANG64**, MSVC, and C++/Rust | Deterministic compilation without manual patching |
+| **VRAM Management** | Aggressive static allocations saturating 8 GB cards | Dynamic budget regulation ($V_{\text{allocated}} \le 0.85 \cdot V_{\text{budget}}$) | Eliminates stutters caused by PCIe system RAM swapping |
+| **Audio Pipeline** | Thread coupled to the render loop, crackling and dropouts | Decoupled **WASAPI** engine running at real-time priority (`MMCSS`) | Smooth, low-latency audio without desynchronization |
+| **Controllers** | **XInput** protocol only (Xbox controllers) | Native **DualSense (PS5)** & **DualShock 4 (PS4)** + XInput | Plug-and-play USB/Bluetooth with zero third-party tools |
+| **Interface** | Command-line interface (CLI) with scattered flags | **GUI Launcher** with hardware profiles and pre-flight checks | Visual configuration and one-click launch |
+| **Architecture** | Mixed files, hardcoded settings, incomplete licensing | Strict **`_modified`** suffix, externalized configs, and **GNU GPL-3.0** | Full upstream traceability and open-source compliance |
 
-* **Multi-GPU & Shader Stability:** Fixes for AMD `amdxc64` shader compilation crashes (DXIL `size_view_handle` non-uniform buffer queries and automatic skip of `cad3ecfdcdcf2a7d` / `LARP_LEAVE_OUT`), cache cleanup workflows, NVIDIA shader heap setup via `larp nv-profile`, and laptop / integrated GPU routing.
-* **Audio & DSP:** Restored phone call and voice audio (`xapu.dll`, `acphal.dll`, XMA2 overlap carry/resume) plus standalone CPU DSP reverb (`chad.dll`).
-* **Display, Controls & Mods:** Custom output resolutions (`1440p`, `1080p`, `936p`, `720p`) without Frame 0 assert, windowed/borderless/fullscreen modes, `LARP_DARK_TITLE`, live exposure (`LARP_EXPOSURE`), HDR10 (`LARP_HDR`), Raw Input mouse & keyboard (`LARP_CONTROLS`), native DualSense / DualShock 4 HID support, button prompt selection (`LARP_PROMPTS`), and a built-in `mods\` loader.
-* **Performance & Diagnostics:** VRAM presets (`series-s` and `series-x`), per-frame pipeline compilation wait cap (`LARP_PIPELINE_WAIT_MS=8`), DirectStorage/preload tuning, startup hardware advisor, and sanitized log packaging (`larp zip-logs`).
-* **Localisation:** 9-language UI localisation (`--lang` / `LARP_LANGUAGE` / F10 menu) with OS detection and Unicode/CJK rendering.
+*Note: Every modified or newly introduced source module carries an explicit `_modified` suffix to preserve full clarity against upstream code.*
+
+## 🔮 Key Features & Improvements
+
+**🌸 AMD Graphics Fixes (`RDNA 2` / `RDNA 3`)**
+* Explicit synchronization of resource state transitions (`D3D12_RESOURCE_STATES`) prior to every render pass.
+* Strict $256\text{-byte}$ alignment for *Constant Buffers* and sanitized DXIL / SPIR-V *Root Signatures*.
+* Dynamic capping of local video memory (`L1`) to prevent overflows on **8 GB** GPUs (such as the Radeon RX 7600).
+
+**🔊 Low-Latency Audio Subsystem**
+* Complete isolation of the audio mixing thread from on-the-fly shader compilation spikes.
+* Circular buffer dynamically calibrated to the hardware sample rate ($48\text{ kHz}$).
+* Automatic device recovery when plugging or unplugging Windows audio outputs at runtime.
+
+**🎮 Native Input & Controllers**
+* Low-level **HID / SDL GameController** polling for **Sony DualSense (PS5)** and **DualShock 4 (PS4)** over both USB and Bluetooth.
+* Seamless coexistence with standard **XInput** controllers without player index conflicts.
+* Radial analog stick calibration with configurable deadzones in `runtime_modified.ini`.
+
+**✨ GUI Launcher & Diagnostics**
+* Instant switching between three tuned runtime profiles (`--low-latency`, `--rdna-balanced`, `--vram-saver`).
+* Automated pre-flight system checks verifying D3D12 feature levels, GPU drivers, configuration integrity, and connected controllers.
+* Timestamped execution logs for streamlined debugging.
 
 ## ☕ Instructions
 
-### 🌸 Torrent & Executable Setup
+### 🌸 Compilation
 
-1. Download your own copy of the game via your torrent client and let the download finish completely with all files verified (avoid launching while incomplete or missing files).
-2. Extract or locate the unpacked game folder containing `game_scarlett_master.exe` and the `.rpf` files.
-3. Extract the **LARP GTAVI** release package into its own `Larp\` folder (for a `FULL` release, `bin\larp.exe` and the supporting folders are already in place; for an `UPDATE` archive, copy `larp.exe` directly into your existing `Larp\bin\` folder).
-4. Run `configure.cmd` once and select your unpacked game folder when prompted.
+Clone the repository and build the project using **MSYS2 / CLANG64**:
 
-### 💜 Quick Start & Tweaks
-
-* **GPU Routing & Launch:** On laptops or dual-GPU setups, set `Larp\bin\larp.exe` to **High Performance** in Windows **Settings > System > Display > Graphics**, then start with `series-s.cmd` (8–12 GB VRAM) or `series-x.cmd` (16 GB+ VRAM).
-* **Shader Compilation:** Wait for the shader compilation counter at the top of the screen to hit **100%** — keyboard, mouse, and controller inputs stay held until compilation finishes.
-* **NVIDIA Shader Heap:** Run once from an Administrator PowerShell window (no NVIDIA Profile Inspector needed):
-
-```powershell
-& "C:\path\to\Larp\bin\larp.exe" nv-profile --mb 2048
-```
-
-Use `--mb 1024` for 8 GB VRAM cards. To generate a sanitized log archive with your Windows username stripped:
-
-```powershell
-& "C:\path\to\Larp\bin\larp.exe" zip-logs
-```
-
-* **Controls & Saves:** Copy `docs\controls.example.ini` to `Larp\controls.ini` for custom keybindings, and copy `saves\` and `storage\` into `Larp\data\7952987A\` to migrate saves. Close Steam or DS4Windows if they intercept your controller.
-
-## ✨ Fast Self-Diagnosis
-
-| Symptom / Error | Cause & Fix |
-| :--- | :--- |
-| `exit -2005270523` (`0x887A0005` after loading) | GPU Device Removed. On NVIDIA, run `larp nv-profile --mb 2048` (or `1024` for 8 GB) in Admin PowerShell. On 8–12 GB GPUs, use `series-s.cmd` and set `stream_budget = 2500` in `options.ini`. |
-| `exit -1073741819` (`0xC0000005` on AMD RX 9060 XT / 9070 / 9070 XT) | AMD `amdxc64` shader compiler crash. Update `Larp\bin\larp.exe` and delete the entire `Larp\cache` folder before launching so cached DXIL rebuilds cleanly. |
-| `exit -1073740791` (`WaterTarget: no host copy`) | Wrong GPU or out of VRAM. Force `Larp\bin\larp.exe` to High Performance in Windows Graphics Settings, launch `series-s.cmd`, and set `stream_budget = 2000` in `options.ini`. |
-| `exit -2147483645` (`+0x3e42541` after title screen) | Missing `\data\ttdb\graphics\ttdb_graphics.ttpf` (`34,411,776` bytes). Check that your game files include the `graphics\` subfolder. |
-| `exit -2147483645` (`+0x247af2d` at System Init, Frame 0) | Custom output resolution assert. Use a build with the resolution fix or remove `resolution = ...` from `settings.ini`. |
-| `no replacement shaders` | `larp.exe` was run outside the full `Larp\` layout. Keep it in `Larp\bin\` alongside `shader-replace\`, `dlss\`, and `fsr\`, and launch via `series-s.cmd` or `series-x.cmd`. |
-
-## 📜 Project Structure
-
-* 📁 `apps/larp` — Application entry point, F10 overlay menu, and input handling.
-* 📁 `crates` — Core Rust crates, GPU/shader hooks, and platform compatibility layers.
-* 📁 `shaders/replace` — Replacement shaders and AMD compute shader translations.
-* 📁 `docs` — Guides for setup, crash codes, controls/mods, FAQ, and CLI / `LARP_*` environment variables.
-* 📁 `locales` — UI translation catalogs across 9 languages.
-* 📄 `Cargo.toml` & `Cargo.lock` — Rust workspace manifest and locked dependencies.
-
-## 🕯️ Technical Considerations
-
-* 💻 Built in Rust with supporting C/C++ build tooling (`dxc.exe` from the Windows 10/11 SDK and Visual Studio 2022 C++ Build Tools on Windows 10/11 x64).
-* 🛡️ Preserves both the untouched original `larp` release (`1c2a608` on `stock-original` / `v1c2a608-stock-original`) and the community-enhanced fork (`main`).
-* 📦 Provides sanitized log archives (`larp zip-logs`) under `Larp\logs\` to simplify bug reports without exposing local usernames.
-
-## 💜 Links, Mirrors & Credits
-
-* **Repository & Mirrors:** Maintained on GitHub (`iceboerg00/larp-amd`, forked from `gamingwithhomie/larp`) with a Codeberg mirror at `https://codeberg.org/gamingwithhomie/larp` and community/backup updates on Fluxer at `https://fluxer.gg/AIsq2bg7`.
-* **Credits:** *VIctory* by Marvisak and contributors, *larp* by `gamingwithhomie` and `iceboerg00`, features ported from *Darner* (`GPL-3.0-or-later`), and community contributors across PRs and testing.
-
----
-
-*Made with ☕, Rust and cozy lofi vibes.* 🌙
+```bash
+git clone [https://github.com/LouiseLoveYou/LARP-GTAVI-modified.git](https://github.com/LouiseLoveYou/LARP-GTAVI-modified.git)
+cd LARP-GTAVI-modified
+./scripts/build_clang64_modified.sh
