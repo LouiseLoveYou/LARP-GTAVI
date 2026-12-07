@@ -1,0 +1,11 @@
+# ==============================================================================
+# Rust Toolchain Pin — larp (Modified Edition by Louise)
+# ==============================================================================
+# Automatically selects the pinned Rust compiler and components when running
+# `cargo` inside this workspace (aligns with edition = "2024" in Cargo.toml).
+
+[toolchain]
+channel = "1.98.1"
+targets = ["x86_64-pc-windows-msvc"]
+components = ["rustfmt", "clippy"]
+profile = "minimal"
